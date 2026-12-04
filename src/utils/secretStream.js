@@ -3,6 +3,15 @@ export function streamPosition(stream, now = Date.now()) {
   return position + (stream?.playing ? Math.max(0, now - (Number(stream.updatedAt) || now)) / 1000 : 0);
 }
 
+export function updatePlayback(state, action, value, timestamp, duration) {
+  if (action === 'pause' && !state.playing || action === 'play' && state.playing) return state;
+  const current = streamPosition(state, timestamp);
+  const next = action === 'seek' ? value : action === 'skip' ? current + value : current;
+  const position = Math.max(0, Math.min(next, duration || Infinity));
+  const playing = action === 'play' || (action !== 'pause' && state.playing);
+  return { ...state, playing, position, updatedAt: timestamp };
+}
+
 export function streamUrl(value) {
   const url = new URL(value.trim());
   if (url.protocol !== 'https:') throw new Error('Use a direct HTTPS video URL.');

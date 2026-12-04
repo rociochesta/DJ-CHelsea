@@ -14,6 +14,7 @@ import RoomWall from './RoomWall';
 import QuestionForYou from './QuestionForYou';
 import { pendingQuestions } from '../utils/questionsForYou';
 import SecretGames from './SecretGames';
+import SecretVoice from './SecretVoice';
 import SecretStream from './SecretStream';
 import SecretMusicQuiz from './SecretMusicQuiz';
 import WordGame from './WordGame';
@@ -286,6 +287,7 @@ function HostView({ roomCode, currentUser, roomState, onCloseRoom }) {
   return (
     <div className={`min-h-screen relative overflow-x-hidden text-white ${isSecret ? 'secret-room' : ''}`}>
       {/* Background system (3PM) */}
+      {isSecret && <SecretVoice key={roomCode} roomCode={roomCode} />}
       <div className={`absolute inset-0 ${isSecret ? 'secret-room-background' : 'bg-[#070712]'}`} />
       {/* very soft accents only */}
       <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_top,rgba(255,0,153,0.08),transparent_55%),radial-gradient(ellipse_at_bottom,rgba(99,102,241,0.08),transparent_55%)]" />
