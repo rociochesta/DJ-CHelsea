@@ -21,13 +21,21 @@ async function publishDescription(pc, description, destination, active) {
 }
 
 function VoiceSession({ roomCode, media, report }) {
+  const peersRef = useRef(new Map());
+  const trackRef = useRef(null);
+  useEffect(() => {
+    trackRef.current = media?.getAudioTracks()[0] || null;
+    for (const peer of peersRef.current.values()) {
+      peer.sender?.replaceTrack(trackRef.current).catch(() => report('Could not send microphone audio. Reload the room to reconnect.'));
+    }
+  }, [media, report]);
   useEffect(() => {
     let closed = false;
     const members = ref(database, `karaoke-rooms/${roomCode}/voiceSessions`);
     const self = push(members);
-    const peers = new Map();
+    const peers = peersRef.current;
     let unsubscribe = () => {};
-    const fail = () => { if (!closed) report('Voice connection failed. Leave voice and try again.'); };
+    const fail = () => { if (!closed) report('Voice connection failed. Reload the room to reconnect.'); };
     function drop(id) {
       const peer = peers.get(id);
       if (!peer) return;
@@ -43,20 +51,25 @@ function VoiceSession({ roomCode, media, report }) {
         if (!caller && !signal) return;
         const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
         const audio = new Audio();
-        peer = { pc, audio, answered: false };
+        const sender = caller ? pc.addTransceiver(trackRef.current || 'audio', { direction: 'sendrecv' }).sender : null;
+        peer = { pc, audio, sender, answered: false };
         peers.set(id, peer);
         pc.ontrack = event => {
-          audio.srcObject = event.streams[0];
+          audio.srcObject = event.streams[0] || new MediaStream([event.track]);
           audio.play().catch(() => { if (!closed) report('Tap Enable sound to hear voice chat.', audio); });
         };
         pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') fail(); };
-        media.getTracks().forEach(track => pc.addTrack(track, media));
+
         const destination = ref(database, `karaoke-rooms/${roomCode}/voiceSessions/${self.key}/signals/${id}`);
         const active = () => !closed && peers.get(id) === peer;
         if (caller) {
           await publishDescription(pc, await pc.createOffer(), destination, active);
         } else {
           await pc.setRemoteDescription(signal);
+          const audioChannel = pc.getTransceivers().find(channel => channel.receiver.track.kind === 'audio');
+          audioChannel.direction = 'sendrecv';
+          peer.sender = audioChannel.sender;
+          await peer.sender.replaceTrack(trackRef.current);
           await publishDescription(pc, await pc.createAnswer(), destination, active);
         }
       } else if (caller && signal?.type === 'answer' && !peer.answered) {
@@ -84,7 +97,7 @@ function VoiceSession({ roomCode, media, report }) {
       for (const id of peers.keys()) drop(id);
       remove(self).catch(() => {});
     };
-  }, [media, roomCode, report]);
+  }, [roomCode, report]);
   return null;
 }
 
@@ -130,7 +143,7 @@ export default function SecretVoice({ roomCode }) {
   const label = muted ? 'Unmute microphone' : 'Mute microphone';
   const Icon = muted ? MicOff : Mic;
   return <aside className="fixed bottom-4 right-4 z-50 flex max-w-64 flex-col items-end gap-2">
-    {media && connected && <VoiceSession roomCode={roomCode} media={media} report={report} />}
+    {connected && <VoiceSession roomCode={roomCode} media={media} report={report} />}
     {message && <span role="status" className="rounded bg-black p-2 text-sm">{message}</span>}
     {waitingAudio.current.size > 0 && <button onClick={async () => {
       for (const audio of waitingAudio.current) {
